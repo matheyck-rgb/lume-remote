@@ -213,7 +213,7 @@
     <button data-k="back" id="padBack">Voltar</button>
     <button data-k="playPause" id="padPlay" aria-label="Tocar ou pausar"></button>
   </div>
-  <div class="prow">
+  <div class="prow" id="padVol" hidden>
     <button class="lbl" disabled>VOL</button>
     <button data-a="voldown" id="pvDown" aria-label="Baixar volume"></button>
     <button data-a="mute" id="pvMute" aria-label="Mudo"></button>
@@ -481,11 +481,12 @@
 
   var sawLevel = false;
   function paintVolume(s) {
-    var has = typeof s.vol === 'number';
-    $('volrow').hidden = !has;
-    if (!has) return;
+    // The TV says 0 while the sound plays when it goes out to a soundbar (optical): the TV can't change that volume, so
+    // there are no volume buttons then. They show once the TV reports a level (its own speakers).
     if (s.vol > 0) sawLevel = true;
-    var muted = !!s.muted, level = sawLevel;   // always 0: the sound goes out to a soundbar, whose level the TV doesn't know
+    $('volrow').hidden = $('padVol').hidden = !sawLevel;
+    if (!sawLevel) return;
+    var muted = !!s.muted, level = true;
     $('mute').innerHTML = svg(muted ? I.mute : I.vol);
     $('mute').classList.toggle('on', muted);
     $('vol').hidden = $('volnum').hidden = !level;
