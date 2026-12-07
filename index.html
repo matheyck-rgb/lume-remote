@@ -40,7 +40,8 @@
   /* playing */
   .now { display: flex; gap: 14px; align-items: center; margin-bottom: 18px; }
   .poster { width: 74px; aspect-ratio: 2/3; border-radius: 8px; background: var(--panel2) center/cover no-repeat; flex: none; }
-  .poster.wide { width: 110px; aspect-ratio: 16/10; background-size: contain; background-color: #fff1; }
+  .poster.wide { width: 120px; height: 76px; aspect-ratio: auto; background-size: 80% auto; background-color: #f2f2f2; box-shadow: 0 4px 14px #0006; }
+  .chnum { display: inline-block; min-width: 44px; margin-right: 8px; padding: 2px 8px; border-radius: 8px; background: var(--panel2); color: var(--or); font-size: 16px; font-weight: 800; text-align: center; vertical-align: 2px; font-variant-numeric: tabular-nums; }
   .now .t { font-weight: 800; font-size: 19px; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
   .now .s { color: var(--dim); font-size: 14px; margin-top: 4px; }
   .live { display: inline-block; background: var(--or2); color: #fff; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 4px; margin-top: 6px; }
@@ -60,10 +61,11 @@
   .round:active, .key:active, .chip:active, .nk:active { transform: scale(.94); }
   .round:disabled { opacity: .3; }
   .round b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; padding-top: 4px; }
-  .round.chn { font-weight: 800; font-size: 22px; padding: 0; }
+  .round.chn { padding: 15px; }
   #fwd svg { transform: scaleX(-1); }
 
-  .volrow { display: flex; align-items: center; gap: 12px; background: var(--panel); border-radius: 16px; padding: 10px 12px; }
+  .volrow { display: flex; align-items: center; gap: 12px; background: var(--panel); border-radius: 16px; padding: 10px 12px; margin-top: 14px; }
+  .volrow .vlbl { flex: 1; color: var(--dim); font-size: 14px; font-weight: 600; text-align: center; }
   .key { width: 52px; height: 52px; border-radius: 12px; background: var(--panel2); padding: 13px; flex: none; }
   .key.on { background: var(--or2); }
   .volrow input { flex: 1; }
@@ -176,10 +178,10 @@
     </div>
     <div class="main">
       <button class="round" id="back" aria-label="Voltar 10 segundos" data-a="back10"></button>
-      <button class="round chn" id="chdown" aria-label="Canal anterior" data-a="chup" hidden>▲</button>
+      <button class="round chn" id="chdown" aria-label="Canal anterior" data-a="chup" hidden></button>
       <button class="round big" id="toggle" aria-label="Pausar" data-a="toggle"></button>
       <button class="round" id="fwd" aria-label="Avançar 10 segundos" data-a="fwd10"></button>
-      <button class="round chn" id="chup" aria-label="Próximo canal" data-a="chdown" hidden>▼</button>
+      <button class="round chn" id="chup" aria-label="Próximo canal" data-a="chdown" hidden></button>
     </div>
     <div class="extra">
       <button class="chip" id="next" data-a="next" hidden></button>
@@ -191,6 +193,7 @@
     <button class="key" id="mute" aria-label="Mudo" data-a="mute"></button>
     <button class="key" aria-label="Baixar volume" data-a="voldown" id="vdown"></button>
     <input type="range" id="vol" min="0" max="100" step="1" value="0" aria-label="Volume">
+    <span class="vlbl" id="vlbl" hidden>Volume da TV</span>
     <button class="key" aria-label="Aumentar volume" data-a="volup" id="vup"></button>
     <span class="volnum" id="volnum"></span>
   </div>
@@ -282,6 +285,8 @@
   $('vdown').innerHTML = svg(I.minus);
   $('vup').innerHTML = svg(I.plus);
   $('stop').innerHTML = svg(I.stop) + 'Parar';
+  $('chdown').innerHTML = svg(I.up);
+  $('chup').innerHTML = svg(I.down);
   $('padPlay').innerHTML = svg(I.play) + svg(I.pause);
   $('padBack').innerHTML = svg(I.left) + 'Voltar';
   $('pvDown').innerHTML = svg(I.minus); $('pvUp').innerHTML = svg(I.plus); $('pvMute').innerHTML = svg(I.vol);
@@ -453,7 +458,8 @@
     $('idle').hidden = !!s.open;
     paintVolume(s);
     if (!s.open) { paintIdle(s); return; }
-    $('title').textContent = (s.num ? s.num + '  ' : '') + (s.title || '');
+    $('title').textContent = s.title || '';
+    if (s.num) { var badge = el('span', 'chnum', String(s.num)); $('title').insertBefore(badge, $('title').firstChild); }
     $('sub').textContent = s.sub || '';
     $('live').hidden = !s.live;
     var poster = $('poster');
@@ -471,14 +477,18 @@
     if (s.next) $('next').innerHTML = svg(I.next) + 'Próximo: ' + s.next;
   }
 
+  var sawLevel = false;
   function paintVolume(s) {
     var has = typeof s.vol === 'number';
     $('volrow').hidden = !has;
     if (!has) return;
-    var muted = !!s.muted;
+    if (s.vol > 0) sawLevel = true;
+    var muted = !!s.muted, level = sawLevel;   // always 0: the sound goes out to a soundbar, whose level the TV doesn't know
     $('mute').innerHTML = svg(muted ? I.mute : I.vol);
     $('mute').classList.toggle('on', muted);
-    if (Date.now() - volTouch > 1500) {   // it doesn't jump while the finger is on it
+    $('vol').hidden = $('volnum').hidden = !level;
+    $('vlbl').hidden = level;
+    if (level && Date.now() - volTouch > 1500) {   // it doesn't jump while the finger is on it
       $('vol').value = s.vol;
       paintRange($('vol'), s.vol / 100);
       $('volnum').textContent = s.vol;
