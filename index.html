@@ -82,7 +82,8 @@
   .rc { text-align: left; }
   .rc .p { aspect-ratio: 2/3; border-radius: 8px; background: var(--panel2) center/cover no-repeat; position: relative; overflow: hidden; display: flex; align-items: flex-end; padding: 6px; font-size: 12px; font-weight: 700; }
   .rc .p.img { font-size: 0; }
-  .rc.ch .p { aspect-ratio: 16/10; background-size: 70% auto; background-color: #fff1; }
+  .grid.chans { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .rc.ch .p { aspect-ratio: 16/9; background-size: 72% auto; background-color: #f2f2f2; color: #222; }
   .rc .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #0008; }
   .rc .bar i { display: block; height: 100%; background: var(--or); }
   .rc .n { font-size: 13px; color: #ddd; margin-top: 6px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -91,6 +92,21 @@
   .foot button { color: var(--dim); font-size: 13px; text-decoration: underline; }
 
   /* arrows */
+  .seg { display: flex; max-width: 340px; margin: 0 auto 14px; padding: 4px; border-radius: 14px; background: var(--panel); }
+  .seg button { flex: 1; padding: 9px 0; border-radius: 10px; color: var(--dim); font-weight: 700; font-size: 14px; }
+  .seg button.on { background: var(--panel2); color: #fff; }
+  .tpad { position: relative; max-width: 340px; height: 300px; margin: 0 auto; border-radius: 28px; background: radial-gradient(circle at 50% 30%, #2a2a2a, #191919); box-shadow: inset 0 1px 0 #ffffff14, 0 10px 30px #0006; touch-action: none; -webkit-touch-callout: none; overflow: hidden; }
+  .tpad .hint { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; color: #777; font-size: 13px; pointer-events: none; }
+  .tpad .dot { position: absolute; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: radial-gradient(circle, #ff9a5a66, #ff9a5a00 70%); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .tpad .dot.on { opacity: 1; transition: none; }
+  .tpad .arrow { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; color: var(--or); opacity: 0; pointer-events: none; }
+  .tpad .arrow.on { animation: flick .35s ease-out; }
+  @keyframes flick { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.5); } }
+  .dpad button, .prow button { -webkit-touch-callout: none; touch-action: manipulation; }
+  .power { color: #ff8a80; }
+  .closed { text-align: center; margin: 12vh 0 0; }
+  .closed p { color: var(--dim); margin: 0 0 6px; }
+  .closed .btn { max-width: 320px; margin: 18px auto 0; }
   /* the arrows: a round pad, as on a TV remote (fixed sizes: Safari on the iPhone sizes aspect-ratio and padding apart) */
   .dpad { position: relative; width: 270px; height: 270px; margin: 6px auto 0; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #262626, #1a1a1a); box-shadow: inset 0 1px 0 #ffffff14, 0 10px 30px #0006; }
   .dpad button { position: absolute; width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: #d9d9d9; }
@@ -190,6 +206,10 @@
     </div>
   </div>
   <div id="idle" hidden></div>
+  <div class="closed" id="closed" hidden>
+    <p>O Lume está fechado na TV.</p>
+    <button class="btn" id="openLume" type="button">Abrir o Lume</button>
+  </div>
   <div class="volrow" id="volrow" hidden>
     <button class="key" id="mute" aria-label="Mudo" data-a="mute"></button>
     <button class="key" aria-label="Baixar volume" data-a="voldown" id="vdown"></button>
@@ -202,7 +222,9 @@
 </section>
 
 <section id="pad" hidden>
-  <div class="dpad">
+  <div class="seg"><button data-mode="arrows">Setas</button><button data-mode="touch">Touchpad</button></div>
+  <div class="tpad" id="tpad" hidden><div class="dot" id="tdot"></div><div class="arrow" id="tarrow"></div><div class="hint">Deslize para mover · toque para OK</div></div>
+  <div class="dpad" id="dpad">
     <button data-k="up" aria-label="Cima"></button>
     <button data-k="left" aria-label="Esquerda"></button>
     <button class="ok" data-k="ok">OK</button>
@@ -225,6 +247,7 @@
     <button data-k="chDown" id="pcDown" aria-label="Próximo canal"></button>
   </div>
   <div class="nums" id="nums"></div>
+  <div class="prow"><button class="power" id="powerBtn" type="button">Desligar a TV</button></div>
 </section>
 
 <section id="find" hidden>
@@ -311,7 +334,7 @@
   if (hash.tv) { put('lume.tv', tv); put('lume.ch', channel === CHANNEL ? '' : channel); }
   var key = get('lume.key.' + tv), pendingPin = /^\d{6}$/.test(hash.p || '') ? hash.p : '';
 
-  var ws = null, tvId = '', retryTimer = 0, hereTimer = 0, opened = false, everOpen = false;
+  var ws = null, tvId = '', retryTimer = 0, hereTimer = 0, opened = false, everOpen = false, closed = false;
   var state = null, stateAt = 0, seeking = false, volTouch = 0, asks = {}, askSeq = 0, tab = 'ctl';
 
   function status(cls, text) { $('st').className = 'st ' + cls; $('st').querySelector('span').textContent = text; }
@@ -341,10 +364,10 @@
       try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.event === 'ms.channel.connect') {   // the TV's service answered; the Lume app says "here" when it is open
         clearTimeout(hereTimer);
-        hereTimer = setTimeout(function () { if (!tvId) status('warn', 'Abra o Lume na TV'); }, 2500);
+        hereTimer = setTimeout(function () { if (!tvId) lumeClosed(true); }, 2500);
         return;
       }
-      if (m.event === 'ms.channel.clientDisconnect' && m.data && m.data.id === tvId) { tvId = ''; status('warn', 'Abra o Lume na TV'); return; }
+      if (m.event === 'ms.channel.clientDisconnect' && m.data && m.data.id === tvId) { tvId = ''; lumeClosed(true); return; }
       if (m.event !== 'lume' || !m.from) return;
       var c;
       try { c = typeof m.data === 'string' ? JSON.parse(m.data) : m.data; } catch (x) { return; }
@@ -380,6 +403,7 @@
     if (c.t === 'here') {
       tvId = from;
       clearTimeout(hereTimer);
+      lumeClosed(false);
       if (pendingPin) { var p = pendingPin; pendingPin = ''; send({pair: p}); }
       else if (key) send({hi: key});
       else showPair('');
@@ -398,6 +422,17 @@
       return;
     }
     if (c.t === 'answer' && asks[c.id]) { var cb = asks[c.id]; delete asks[c.id]; cb(c.data); }
+  }
+
+  /** The TV answers but Lume isn't open on it: a paired phone stays on its tabs, with a button to open Lume. */
+  function lumeClosed(on) {
+    closed = on;
+    if (on) {
+      status('warn', 'Lume fechado na TV');
+      if (key && $('nav').hidden) start();
+      if (!key) showPair('');
+    }
+    paint();
   }
 
   // MARK: - Pairing
@@ -456,6 +491,8 @@
 
   function paint() {
     var s = state || {open: false};
+    $('closed').hidden = !closed;
+    if (closed) { $('playing').hidden = $('idle').hidden = $('volrow').hidden = true; return; }
     $('playing').hidden = !s.open;
     $('idle').hidden = !!s.open;
     paintVolume(s);
@@ -517,19 +554,23 @@
     box._sig = sig;
     box.innerHTML = '';
     if (!list.length) { box.appendChild(el('p', 'empty', 'Nada tocando na TV. Busque um filme ou série, ou escolha um canal.')); return; }
-    box.appendChild(el('h2', '', 'Continuar a assistir'));
-    var grid = el('div', 'grid');
-    list.forEach(function (r) {
-      var b = el('button', 'rc' + (r.live ? ' ch' : '')), pic = el('div', 'p' + (r.p ? ' img' : ''), r.t);
-      bg(pic, r.p);
-      if (r.prog > 0) { var bar = el('div', 'bar'), fill = el('i'); fill.style.width = Math.min(100, r.prog) + '%'; bar.appendChild(fill); pic.appendChild(bar); }
-      b.appendChild(pic);
-      b.appendChild(el('div', 'n', r.t));
-      if (r.s || r.live) b.appendChild(el('div', 'y', r.live ? 'Ao vivo' : r.s));
-      b.onclick = function () { buzz(); cmd('recent', r.i); };
-      grid.appendChild(b);
+    // the channels watched last in a row of their own (wide logos), then the films and episodes (posters)
+    [['Canais recentes', list.filter(function (r) { return r.live; })], ['Continuar a assistir', list.filter(function (r) { return !r.live; })]].forEach(function (part) {
+      if (!part[1].length) return;
+      box.appendChild(el('h2', '', part[0]));
+      var grid = el('div', 'grid' + (part[1][0].live ? ' chans' : ''));
+      part[1].forEach(function (r) {
+        var b = el('button', 'rc' + (r.live ? ' ch' : '')), pic = el('div', 'p' + (r.p ? ' img' : ''), r.t);
+        bg(pic, r.p);
+        if (r.prog > 0) { var bar = el('div', 'bar'), fill = el('i'); fill.style.width = Math.min(100, r.prog) + '%'; bar.appendChild(fill); pic.appendChild(bar); }
+        b.appendChild(pic);
+        b.appendChild(el('div', 'n', r.t));
+        if (r.s) b.appendChild(el('div', 'y', r.s));
+        b.onclick = function () { buzz(); cmd('recent', r.i); };
+        grid.appendChild(b);
+      });
+      box.appendChild(grid);
     });
-    box.appendChild(grid);
   }
 
   // MARK: - Commands
@@ -544,8 +585,12 @@
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-a], [data-k]');
     if (!b || b.disabled) return;
-    buzz();
-    if (b.hasAttribute('data-k')) { cmd('key', b.getAttribute('data-k')); return; }
+    if (!(b.closest('.dpad') && !b.classList.contains('ok'))) buzz();
+    if (b.hasAttribute('data-k')) {
+      if (b.closest('.dpad') && !b.classList.contains('ok')) return;   // sent on pointerdown (they repeat while held)
+      cmd('key', b.getAttribute('data-k'));
+      return;
+    }
     var a = b.getAttribute('data-a');
     if (TV_KEYS[a]) { tvKey(TV_KEYS[a]); return; }   // the volume, through the TV's own remote channel
     if (state && state.open && !state.live) {   // at once on the phone; the TV confirms in its next state
@@ -555,9 +600,10 @@
     cmd(a);
   });
 
-  // MARK: - The volume: the TV's own remote channel, as the SmartThings app does. The TV passes the keys on to a
-  // soundbar over HDMI, as with its remote; the app can only set the TV's own speakers. The TV asks once to allow it.
+  // MARK: - The TV's own remote channel, as the SmartThings app uses: the volume keys, opening Lume, turning the TV
+  // off. The TV asks once to allow "Lume (celular)"; the token it gives is kept on the phone.
 
+  var LUME_APP = 'LumeFmtv01.Lume';
   var TV_KEYS = {volup: 'KEY_VOLUP', voldown: 'KEY_VOLDOWN', mute: 'KEY_MUTE'};
   var rc = null, rcReady = false, rcQueue = [], noteTimer = 0;
 
@@ -568,13 +614,9 @@
     if (text && ms) noteTimer = setTimeout(function () { $('note').hidden = true; }, ms);
   }
 
-  function rcSend(k) {
-    rc.send(JSON.stringify({method: 'ms.remote.control', params: {Cmd: 'Click', DataOfCmd: k, Option: 'false', TypeOfRemote: 'SendRemoteKey'}}));
-  }
-
-  function tvKey(k) {
-    if (rc && rcReady && rc.readyState === 1) { rcSend(k); return; }
-    rcQueue = [k];
+  function tvRemote(msg) {
+    if (rc && rcReady && rc.readyState === 1) { rc.send(JSON.stringify(msg)); return; }
+    rcQueue = [msg];
     if (rc) return;
     var token = get('lume.rc.' + tv), https = location.protocol === 'https:';
     var u = (https ? 'wss://' + tv + ':8002' : 'ws://' + tv + ':8001') + '/api/v2/channels/samsung.remote.control?name=' + btoa('Lume (celular)') + (token ? '&token=' + encodeURIComponent(token) : '');
@@ -589,14 +631,106 @@
         if (m.data && m.data.token) put('lume.rc.' + tv, String(m.data.token));
         rcReady = true;
         note('');
-        while (rcQueue.length) rcSend(rcQueue.shift());
+        while (rcQueue.length) rc.send(JSON.stringify(rcQueue.shift()));
       } else if (m.event === 'ms.channel.unauthorized') {
         clearTimeout(asked);
-        note('A TV não permitiu o controle do volume. Toque de novo para ela perguntar outra vez.', 6000);
+        note('A TV não permitiu o "Lume (celular)". Tente de novo para ela perguntar outra vez.', 6000);
       }
     };
     rc.onclose = rc.onerror = function () { clearTimeout(asked); rc = null; rcReady = false; };
   }
+
+  function tvKey(k) { tvRemote({method: 'ms.remote.control', params: {Cmd: 'Click', DataOfCmd: k, Option: 'false', TypeOfRemote: 'SendRemoteKey'}}); }
+
+  $('openLume').onclick = function () {
+    buzz();
+    var b = $('openLume');
+    b.disabled = true;
+    b.textContent = 'Abrindo…';
+    tvRemote({method: 'ms.channel.emit', params: {event: 'ed.apps.launch', to: 'host', data: {appId: LUME_APP, action_type: 'DEEP_LINK'}}});
+    setTimeout(function () { b.disabled = false; b.textContent = 'Abrir o Lume'; }, 10000);
+  };
+
+  var powerAsk = 0;
+  $('powerBtn').onclick = function () {   // a second tap turns it off: one tap by mistake doesn't
+    buzz();
+    var b = $('powerBtn');
+    if (!powerAsk) {
+      b.textContent = 'Toque de novo para desligar';
+      powerAsk = setTimeout(function () { powerAsk = 0; b.textContent = 'Desligar a TV'; }, 3000);
+      return;
+    }
+    clearTimeout(powerAsk);
+    powerAsk = 0;
+    b.textContent = 'Desligar a TV';
+    tvKey('KEY_POWER');
+  };
+
+  // MARK: - The arrows: held, they repeat; or the touchpad, where a swipe moves and a tap is OK
+
+  var holdTimer = 0, holdRepeat = 0;
+  function stopHold() { clearTimeout(holdTimer); clearInterval(holdRepeat); holdTimer = holdRepeat = 0; }
+  Array.prototype.forEach.call(document.querySelectorAll('.dpad [data-k]:not(.ok)'), function (b) {
+    b.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      var k = b.getAttribute('data-k');
+      stopHold();
+      buzz();
+      cmd('key', k);
+      holdTimer = setTimeout(function () { holdRepeat = setInterval(function () { cmd('key', k); }, 140); }, 450);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { b.addEventListener(n, stopHold); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  });
+
+  function padMode(m) {
+    put('lume.pad', m === 'touch' ? 'touch' : '');
+    $('tpad').hidden = m !== 'touch';
+    $('dpad').hidden = m === 'touch';
+    Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function (b) { b.classList.toggle('on', b.getAttribute('data-mode') === m); });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function (b) { b.onclick = function () { buzz(); padMode(b.getAttribute('data-mode')); }; });
+  padMode(get('lume.pad') === 'touch' ? 'touch' : 'arrows');
+
+  (function () {
+    var pad = $('tpad'), dot = $('tdot'), arrow = $('tarrow'), STEP = 42, x0 = 0, y0 = 0, t0 = 0, moved = false, down = false;
+    var ARROWS = {up: I.up, down: I.down, left: I.left, right: I.right};
+    function at(e) { var r = pad.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; }
+    function flick(dir) {
+      arrow.innerHTML = svg(ARROWS[dir] || '');
+      arrow.classList.remove('on');
+      void arrow.offsetWidth;   // the animation again
+      arrow.classList.add('on');
+    }
+    pad.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      try { pad.setPointerCapture(e.pointerId); } catch (x) {}
+      var p = at(e);
+      x0 = p.x; y0 = p.y; t0 = Date.now(); moved = false; down = true;
+      dot.style.left = p.x + 'px'; dot.style.top = p.y + 'px';
+      dot.classList.add('on');
+    });
+    pad.addEventListener('pointermove', function (e) {
+      if (!down) return;
+      var p = at(e), dx = p.x - x0, dy = p.y - y0;
+      dot.style.left = p.x + 'px'; dot.style.top = p.y + 'px';
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < STEP) return;
+      var dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      cmd('key', dir);
+      if (navigator.vibrate) navigator.vibrate(6);
+      flick(dir);
+      moved = true;
+      x0 = p.x; y0 = p.y;   // a long swipe moves again every STEP
+    });
+    function up() {
+      if (!down) return;
+      down = false;
+      dot.classList.remove('on');
+      if (!moved && Date.now() - t0 < 450) { buzz(); cmd('key', 'ok'); }
+    }
+    pad.addEventListener('pointerup', up);
+    pad.addEventListener('pointercancel', function () { down = false; dot.classList.remove('on'); });
+  })();
 
   var seek = $('seek');
   seek.addEventListener('input', function () { seeking = true; var d = (state && state.dur) || 0; paintRange(seek, seek.value / 1000); $('cur').textContent = clock(d * seek.value / 1000); });
@@ -801,7 +935,8 @@
 
   document.addEventListener('visibilitychange', function () { if (!document.hidden && !ws) connect(); });
   if (!tv) only('notv');
-  else if (pendingPin || key) { only('pair'); $('pairErr').textContent = ''; }
+  else if (key && !pendingPin) start();
+  else if (pendingPin) { only('pair'); $('pairErr').textContent = ''; }
   else showPair('');
   connect();
 })();
