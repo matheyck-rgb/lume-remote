@@ -152,7 +152,7 @@
   <p>O celular não conseguiu falar com a TV. Se a TV está ligada, falta autorizar a conexão com ela (só uma vez):</p>
   <ol class="steps">
     <li>Toque em <b>Abrir a TV</b>.</li>
-    <li>O navegador avisa que a conexão não é particular: toque em <b>Avançado</b> e depois em <b>Continuar</b> (ou <b>Visitar este site</b>).</li>
+    <li>O navegador avisa que a conexão não é particular. No Android: <b>Avançado</b> › <b>Continuar</b>. No iPhone, use o <b>Safari</b>: <b>Mostrar Detalhes</b> › <b>visitar este site</b> › <b>Visitar Site</b>.</li>
     <li>Aparece um texto da TV. Volte para esta página.</li>
   </ol>
   <a class="btn" id="certLink" target="_blank" rel="noopener">Abrir a TV</a>
@@ -274,7 +274,8 @@
 
   var hash = {};
   location.hash.replace(/^#/, '').split('&').forEach(function (p) { var kv = p.split('='); if (kv[0]) hash[kv[0]] = decodeURIComponent(kv[1] || ''); });
-  if (location.hash) history.replaceState(null, '', location.pathname + location.search);   // the code doesn't stay in the history
+  // the code doesn't stay in the history; the TV's address does, so the link can be opened in another browser
+  if (hash.p) history.replaceState(null, '', location.pathname + location.search + (hash.tv ? '#tv=' + hash.tv + (hash.ch ? '&ch=' + hash.ch : '') : ''));
   var tv = /^[\d.]+$/.test(hash.tv || '') ? hash.tv : get('lume.tv'), channel = /^[\w.]+$/.test(hash.ch || '') ? hash.ch : get('lume.ch') || CHANNEL;
   if (hash.tv) { put('lume.tv', tv); put('lume.ch', channel === CHANNEL ? '' : channel); }
   var key = get('lume.key.' + tv), pendingPin = /^\d{6}$/.test(hash.p || '') ? hash.p : '';
